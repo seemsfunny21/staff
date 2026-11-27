@@ -12,7 +12,11 @@ function readLoginPhotos(){try{const x=JSON.parse(localStorage.getItem(PHOTO_KEY
 let loginPhotos=readLoginPhotos();
 function cacheLoginPhotos(index){if(!Array.isArray(index))return;loginPhotos=new Map(index.filter(p=>typeof p.nickname==="string"&&validPhoto(photos.get(p.staff_id))).slice(0,100).map(p=>[p.nickname,photos.get(p.staff_id)]));try{localStorage.setItem(PHOTO_KEY,JSON.stringify({savedAt:Date.now(),items:[...loginPhotos]}))}catch{}}
 function cancelPin(){if(pinTimer!==null){clearTimeout(pinTimer);pinTimer=null}}
-function queuePin(){cancelPin();if(busy||$("auth").hidden||!$("name").value||!/^\d{4,8}$/.test($("pin").value))return;pinTimer=setTimeout(()=>{pinTimer=null;void loginNow()},$("pin").value.length===8?0:1500)}
+const PIN_LENGTH_KEY="work-directory:pin-length-v1";let autoBlocked=false;
+function knownLength(){try{const m=JSON.parse(localStorage.getItem(PIN_LENGTH_KEY)||"{}");const n=m[$("name").value];return Number.isInteger(n)&&n>=4&&n<=8?n:0}catch{return 0}}
+function rememberLength(n){try{const old=JSON.parse(localStorage.getItem(PIN_LENGTH_KEY)||"{}"),m=Object.assign(Object.create(null),old);if(n)m[$("name").value]=n;else delete m[$("name").value];localStorage.setItem(PIN_LENGTH_KEY,JSON.stringify(m))}catch{}}
+function queuePin(){cancelPin();const n=$("pin").value.length,known=knownLength();if(busy||autoBlocked||$("auth").hidden||!$("name").value||!/^\d{4,8}$/.test($("pin").value)||known&&n<known)return;pinTimer=setTimeout(()=>{pinTimer=null;void loginNow(true)},n===8?0:known===n?700:2500)}
+
 
 try{token=sessionStorage.getItem(KEY)||""}catch{}
 function remember(t){token=t;try{if(t)sessionStorage.setItem(KEY,t);else sessionStorage.removeItem(KEY)}catch{}}
@@ -38,9 +42,9 @@ function leavesView(){const date=data.serverDate||new Date().toISOString().slice
  const hist=panel("Ιστορικό αδειών");if(!data.leaves.length)hist.append(node("p","Δεν έχουν καταχωριστεί άδειες.","muted"));for(const l of data.leaves){const r=node("div",undefined,"row item"),left=node("div",undefined,"grow"),p=byId.get(l.staff_id);if(p)left.append(person(p));else left.append(node("strong","Παλαιά εγγραφή"));left.append(node("small",dateLabel(l.start_date)+(l.end_date!==l.start_date?" – "+dateLabel(l.end_date):"")));r.append(left,node("small",l.days_count+" ημέρες"));if(data.is_admin)r.append(button("Διαγραφή",()=>{if(confirm("Να διαγραφεί η συγκεκριμένη άδεια;"))void change("delete_leave",{id:l.id})},"danger"));hist.append(r)}
 }
 function render(){$("content").replaceChildren();if(!data)return;if(MODE==="staff")staffView();else leavesView()}
-async function loginNow(){cancelPin();if(busy||$("auth").hidden)return;if(!$("name").value){status("Επίλεξε το προφίλ σου.",true);return}if(!/^\d{4,8}$/.test($("pin").value))return;busy=true;const pin=$("pin"),submit=$("login").querySelector("button[type=submit]")||$("login").lastElementChild;pin.disabled=true;submit.disabled=true;status("Σύνδεση…");try{const p=await call(AUTH,"login",{nickname:$("name").value,pin:pin.value},false);remember(p.token);await load()}catch(e){status(e.message,true)}finally{pin.value="";pin.disabled=false;submit.disabled=false;busy=false;if(!$("auth").hidden)pin.focus()}}
-$("login").onsubmit=e=>{e.preventDefault();void loginNow()};
-$("pin").oninput=()=>{$("pin").value=$("pin").value.replace(/[^0-9]/g,"").slice(0,8);status("");queuePin()};
+async function loginNow(automatic=false){cancelPin();if(busy||$("auth").hidden||automatic&&autoBlocked)return;if(!$("name").value){status("Επίλεξε το προφίλ σου.",true);return}if(!/^\d{4,8}$/.test($("pin").value))return;busy=true;const pin=$("pin"),submit=$("login").querySelector("button[type=submit]")||$("login").lastElementChild,enteredLength=pin.value.length;pin.disabled=true;submit.disabled=true;status("Σύνδεση…");try{const p=await call(AUTH,"login",{nickname:$("name").value,pin:pin.value},false);rememberLength(enteredLength);autoBlocked=false;pin.value="";remember(p.token);await load()}catch(e){if(e.status===401){rememberLength(0);status("Λάθος ή ελλιπές PIN. Διόρθωσε τα ψηφία και δοκίμασε ξανά.",true);}else if(e.status===429){autoBlocked=true;status("Πολλές προσπάθειες. Περίμενε να λήξει ο περιορισμός (έως 15 λεπτά). Μετά πάτησε Σύνδεση μία φορά.",true);}else status(e.message,true);}finally{pin.disabled=false;submit.disabled=false;busy=false;if(!$("auth").hidden)pin.focus()}}
+$("login").onsubmit=e=>{e.preventDefault();void loginNow(false)};
+$("pin").oninput=()=>{$("pin").value=$("pin").value.replace(/[^0-9]/g,"").slice(0,8);if(!autoBlocked)status("");queuePin()};
 
 $("editForm").onsubmit=async e=>{e.preventDefault();if(editId&&!data?.is_admin)return;if(await change("save_staff",{id:editId,name:$("editName").value.trim(),role:$("role").value,active:data?.is_admin?$("active").checked:true}))$("edit").close()};
 $("cancel").onclick=()=>$("edit").close();$("reload").onclick=()=>load();$("logout").onclick=async()=>{try{await call(AUTH,"logout")}catch{}await authView()};if(token)void load();else void authView();
