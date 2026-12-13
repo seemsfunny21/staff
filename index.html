@@ -13,8 +13,8 @@ const PHOTO_MAX=100000;try{localStorage.removeItem("work-directory:login-avatars
 const validPhoto=v=>typeof v==="string"&&v.length<=PHOTO_MAX&&/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(v);
 function cancelPin(){if(pinTimer!==null){clearTimeout(pinTimer);pinTimer=null}}
 const PIN_LENGTH_KEY="work-directory:pin-length-v2";try{localStorage.removeItem("work-directory:pin-length-v1")}catch{}let autoBlocked=false;function nameHash(v){let h=5381;for(const c of String(v))h=((h<<5)+h+c.codePointAt(0))>>>0;return h.toString(36)}
-function knownLength(){try{const m=JSON.parse(localStorage.getItem(PIN_LENGTH_KEY)||"null");return m&&m.h===nameHash($("name").value.trim())&&Number.isInteger(m.n)&&m.n>=4&&m.n<=8?m.n:0}catch{return 0}}
-function rememberLength(n){try{if(n)localStorage.setItem(PIN_LENGTH_KEY,JSON.stringify({h:nameHash($("name").value.trim()),n}));else localStorage.removeItem(PIN_LENGTH_KEY)}catch{}}
+function knownLength(){try{const m=JSON.parse(localStorage.getItem(PIN_LENGTH_KEY)||"{}");const n=m[nameHash($("name").value.trim())];return Number.isInteger(n)&&n>=4&&n<=8?n:0}catch{return 0}}
+function rememberLength(n){try{const m=JSON.parse(localStorage.getItem(PIN_LENGTH_KEY)||"{}"),h=nameHash($("name").value.trim());if(n)m[h]=n;else delete m[h];localStorage.setItem(PIN_LENGTH_KEY,JSON.stringify(m))}catch{}}
 function queuePin(){cancelPin();if($("credentialType").value!=="pin")return;const value=$("pin").value,nickname=$("name").value,n=value.length,known=knownLength();if(busy||autoBlocked||$("auth").hidden||!nickname||!/^\d{4,8}$/.test(value))return;
  // A 4–8 digit PIN is ambiguous until its length was verified by a successful login.
  if(n!==8&&n!==known)return;
